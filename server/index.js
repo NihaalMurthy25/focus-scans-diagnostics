@@ -11,8 +11,11 @@ import crypto from "node:crypto";
 dotenv.config();
 const app = express();
 const PORT = Number(process.env.PORT || 4000);
+const isVercel = Boolean(process.env.VERCEL);
 const allowedTypes = new Set(["application/pdf", "image/jpeg", "image/png"]);
-const uploadDir = path.resolve(process.env.UPLOAD_DIR || "./private_uploads");
+const uploadDir = path.resolve(
+  process.env.UPLOAD_DIR || (isVercel ? "/tmp/private_uploads" : "./private_uploads")
+);
 fs.mkdirSync(uploadDir, { recursive: true });
 
 const pool = mysql.createPool({
@@ -27,7 +30,11 @@ const pool = mysql.createPool({
   charset: "utf8mb4"
 });
 
-app.use(cors({ origin: process.env.CLIENT_ORIGIN || "http://localhost:5173" }));
+const allowedOrigins = (process.env.CLIENT_ORIGIN || "http://localhost:5173")
+  .split(",")
+  .map(origin => origin.trim())
+  .filter(Boolean);
+app.use(cors({ origin: allowedOrigins.length === 1 ? allowedOrigins[0] : allowedOrigins }));
 app.use(express.json({ limit: "50kb" }));
 const storage = multer.diskStorage({
   destination: (_req, _file, cb) => cb(null, uploadDir),
@@ -135,4 +142,8 @@ app.use((error, _req, res, _next) => {
   console.error(error); return res.status(500).json({ message: "Unexpected server error." });
 });
 
-app.listen(PORT, "127.0.0.1", () => console.log(`Medigrids API listening on http://localhost:${PORT}`));
+if (!isVercel) {
+  app.listen(PORT, "127.0.0.1", () => console.log(`Medigrids API listening on http://localhost:${PORT}`));
+}
+
+export default app;
